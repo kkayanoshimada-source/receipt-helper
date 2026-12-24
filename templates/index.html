@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>レシートまとめ手帳</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <header class="app-header">
+      <div class="badge">家計簿入力サポート</div>
+      <h1>レシートまとめ手帳</h1>
+      <p class="subtitle">写真を撮って、直して、グループごとに「、」でひとまとめ</p>
+    </header>
+
+    <section class="card upload-card">
+      <h2 class="section-title">1. レシートを読み込む</h2>
+      <div class="upload-area" id="uploadArea">
+        <input type="file" id="receiptInput" accept="image/*" hidden>
+        <div class="upload-icon">📷</div>
+        <p class="upload-text">タップしてレシート画像を選択<br><span>（パソコンはドラッグ＆ドロップもOK）</span></p>
+      </div>
+      <div class="action-row">
+        <button id="scanBtn" class="btn btn-primary" disabled>読み取りスタート</button>
+        <button id="addEmptyBtn" class="btn btn-secondary">＋ 品物を手動追加</button>
+      </div>
+      <p id="statusMessage" class="status-msg"></p>
+    </section>
+
+    <section class="card edit-card" id="editSection">
+      <div class="section-header">
+        <h2 class="section-title">2. 品名をチェック・修正</h2>
+        <span class="count-pill" id="itemCount">0件</span>
+      </div>
+      <p class="hint-text">候補のボタンをタップすると、品名がそのまま上書きされます。</p>
+
+      <!-- グループ追加バー -->
+      <div class="group-bar">
+        <input type="text" id="newGroupInput" class="group-input" maxlength="12" placeholder="新しいグループ名（例: 冷凍食品）">
+        <button type="button" id="addGroupBtn" class="btn btn-group-add">＋ グループ追加</button>
+      </div>
+
+      <div id="itemList" class="item-list">
+        <div class="empty-state" id="emptyState">
+          まだ品物がありません。<br>画像を読み込むか「＋ 品物を手動追加」を押してください。
+        </div>
+      </div>
+
+      <div class="confirm-area">
+        <button id="confirmBtn" class="btn btn-confirm">
+          確定してグループごとにまとめる
+        </button>
+      </div>
+    </section>
+
+    <section class="card result-card hidden" id="resultSection">
+      <h2 class="section-title">3. 家計簿へコピペしよう</h2>
+      <div id="resultGroups" class="result-groups"></div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast">コピーしました！</div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
