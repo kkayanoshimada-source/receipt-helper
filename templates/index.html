@@ -14,7 +14,7 @@
     <header class="app-header">
       <div class="badge">家計簿入力サポート</div>
       <h1>レシートまとめ手帳</h1>
-      <p class="subtitle">写真を撮って、直して、グループごとに「、」でひとまとめ</p>
+      <p class="subtitle">写真を撮って、直して、グループごとにひとまとめ</p>
     </header>
 
     <section class="card upload-card">
@@ -24,6 +24,18 @@
         <div class="upload-icon">📷</div>
         <p class="upload-text">タップしてレシート画像を選択<br><span>（パソコンはドラッグ＆ドロップもOK）</span></p>
       </div>
+
+      <div id="crop-section" class="crop-section" style="display: none;">
+        <p class="crop-help">枠をドラッグして「商品の一覧」だけを囲んでください</p>
+        <div class="crop-canvas-wrap">
+          <canvas id="crop-canvas"></canvas>
+        </div>
+        <div class="crop-actions">
+          <button type="button" id="apply-crop-btn" class="btn-secondary">この範囲で読み取る</button>
+          <button type="button" id="reset-crop-btn" class="btn-outline">全体に戻す</button>
+        </div>
+      </div>
+
       <div class="action-row">
         <button id="scanBtn" class="btn btn-primary" disabled>読み取りスタート</button>
         <button id="addEmptyBtn" class="btn btn-secondary">＋ 品物を手動追加</button>

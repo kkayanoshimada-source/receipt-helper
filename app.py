@@ -29,6 +29,10 @@ IGNORE_KEYWORDS = [
     "年", "月", "日", "店", "No.", "対象", "軽減", "レジ", "担当", "ポイント", "クレジット", "IC"
 ]
 
+DEPT_PREFIX_RE = re.compile(
+    r"^(?:\d{1,2}\s*[*＊]\s*|(?:緑|赤|青|黄|黒|白)\s+|x(?=[ァ-ヶー一-龠]))",
+    re.IGNORECASE,
+)
 
 def load_dictionary() -> tuple[dict, list]:
     aliases = {}
@@ -59,33 +63,50 @@ def normalize_text(text: str) -> str:
 
 def suggest_candidates(raw_name: str) -> list:
     cleaned = normalize_text(raw_name)
-    if not cleaned:
+    cleaned_no_prefix = DEPT_PREFIX_RE.sub("", cleaned).strip()
+    if len(cleaned_no_prefix) <= 1:
         return []
 
     candidates = []
 
-    # 1. 略称・表記ゆれマップを最優先
-    if cleaned in ALIASES and ALIASES[cleaned] not in candidates:
-        candidates.append(ALIASES[cleaned])
+    # 1. 完全一致または別名一致の場合は、すでに確定済みなので候補を出さない
+    if cleaned in ALIASES or cleaned_no_prefix in ALIASES:
+        return []
+    if cleaned in ITEM_DICTIONARY or cleaned_no_prefix in ITEM_DICTIONARY:
+        return []
+
+    # 2. 辞書語・別名が品名に含まれている場合のみ優先採用
+    scored = []
     for alias, target in ALIASES.items():
         alias_norm = normalize_text(alias)
-        if alias_norm and (alias_norm in cleaned or cleaned in alias_norm):
-            if target != cleaned and target not in candidates:
-                candidates.append(target)
+        if len(alias_norm) >= 2 and (alias_norm in cleaned or alias_norm in cleaned_no_prefix):
+            if target != cleaned_no_prefix:
+                scored.append((0.90, target))
 
-    # 2. 辞書の部分一致
     for word in ITEM_DICTIONARY:
-        if word in cleaned or cleaned in word:
-            if word != cleaned and word not in candidates:
-                candidates.append(word)
+        if word == cleaned_no_prefix:
+            continue
+        if len(cleaned_no_prefix) <= 2:
+            # 短い語は誤ヒット防止のため完全/前方一致に近いものだけ
+            if word.startswith(cleaned_no_prefix) and len(word) <= len(cleaned_no_prefix) + 2:
+                scored.append((0.75, word))
+            continue
 
-    # 3. difflibによるあいまい検索
-    close_matches = difflib.get_close_matches(cleaned, ITEM_DICTIONARY, n=3, cutoff=0.35)
-    for match in close_matches:
-        if match != cleaned and match not in candidates:
-            candidates.append(match)
+        if word in cleaned_no_prefix:
+            scored.append((0.85, word))
+        else:
+            ratio = difflib.SequenceMatcher(None, cleaned_no_prefix, word).ratio()
+            if ratio >= 0.55:
+                scored.append((ratio, word))
 
-    return candidates[:3]
+    scored.sort(key=lambda x: x[0], reverse=True)
+    for _, word in scored:
+        if word not in candidates:
+            candidates.append(word)
+        if len(candidates) >= 3:
+            break
+
+    return candidates
 
 
 def clean_receipt_lines(text: str) -> list:
@@ -101,6 +122,8 @@ def clean_receipt_lines(text: str) -> list:
         name = re.sub(r"(値引|割引|▲|△|\d+%?OFF)", "", norm_line, flags=re.IGNORECASE).strip()
         name = re.sub(r"[¥￥]?\s*\d{1,3}(,\d{3})*円?\s*[*※外内軽]?\s*$", "", name).strip()
         name = re.sub(r"^[*※・■\-\d]+\s*", "", name).strip()
+        name = DEPT_PREFIX_RE.sub("", name).strip()
+
 
         if len(name) >= 2:
             group = "日用品" if any(k in name for k in ["ペーパー", "ティッシュ", "洗剤", "ゴミ袋", "歯ブラシ", "シャンプー"]) else "食費"

@@ -98,8 +98,10 @@ scanBtn.addEventListener("click", async () => {
   scanBtn.disabled = true;
   statusMessage.textContent = "レシートを読み取り中...";
 
+  const uploadTarget = croppedBlob || selectedFile;
+  const uploadName = croppedBlob ? "cropped_receipt.jpg" : selectedFile.name;
   const formData = new FormData();
-  formData.append("receipt", selectedFile);
+  formData.append("receipt", uploadTarget, uploadName);
 
   try {
     const res = await fetch("/api/scan", {
@@ -270,3 +272,127 @@ function showToast(msg) {
   toast.classList.add("show");
   setTimeout(() => toast.classList.remove("show"), 2000);
 }
+
+const fileInput = document.querySelector('input[type="file"]');
+const cropSection = document.getElementById('crop-section');
+const cropCanvas = document.getElementById('crop-canvas');
+const cropCtx = cropCanvas.getContext('2d');
+const applyCropBtn = document.getElementById('apply-crop-btn');
+const resetCropBtn = document.getElementById('reset-crop-btn');
+
+let sourceImage = null;
+let isDragging = false;
+let startX = 0, startY = 0;
+let cropRect = null; // { x, y, w, h }
+let croppedBlob = null;
+
+function drawCropPreview() {
+  if (!sourceImage) return;
+  cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+  cropCtx.drawImage(sourceImage, 0, 0, cropCanvas.width, cropCanvas.height);
+
+  if (cropRect && Math.abs(cropRect.w) > 5 && Math.abs(cropRect.h) > 5) {
+    // 枠外をうっすら暗くする
+    cropCtx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+
+    const x = cropRect.w >= 0 ? cropRect.x : cropRect.x + cropRect.w;
+    const y = cropRect.h >= 0 ? cropRect.y : cropRect.y + cropRect.h;
+    const w = Math.abs(cropRect.w);
+    const h = Math.abs(cropRect.h);
+
+    cropCtx.drawImage(sourceImage, x, y, w, h, x, y, w, h);
+    cropCtx.strokeStyle = '#6da67a';
+    cropCtx.lineWidth = 3;
+    cropCtx.strokeRect(x, y, w, h);
+  }
+}
+
+function getCanvasPoint(e) {
+  const rect = cropCanvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (cropCanvas.width / rect.width),
+    y: (clientY - rect.top) * (cropCanvas.height / rect.height),
+  };
+}
+
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  croppedBlob = null;
+  cropRect = null;
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      sourceImage = img;
+      // 表示＆送信を軽くするため最大幅を 1200px に制限
+      const scale = Math.min(1, 1200 / img.width);
+      cropCanvas.width = Math.round(img.width * scale);
+      cropCanvas.height = Math.round(img.height * scale);
+      cropSection.style.display = 'block';
+      drawCropPreview();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+const startDrag = (e) => {
+  if (!sourceImage) return;
+  e.preventDefault();
+  isDragging = true;
+  const pt = getCanvasPoint(e);
+  startX = pt.x;
+  startY = pt.y;
+  cropRect = { x: startX, y: startY, w: 0, h: 0 };
+};
+
+const moveDrag = (e) => {
+  if (!isDragging) return;
+  e.preventDefault();
+  const pt = getCanvasPoint(e);
+  cropRect = { x: startX, y: startY, w: pt.x - startX, h: pt.y - startY };
+  drawCropPreview();
+};
+
+const endDrag = () => {
+  isDragging = false;
+};
+
+cropCanvas.addEventListener('mousedown', startDrag);
+cropCanvas.addEventListener('mousemove', moveDrag);
+window.addEventListener('mouseup', endDrag);
+cropCanvas.addEventListener('touchstart', startDrag, { passive: false });
+cropCanvas.addEventListener('touchmove', moveDrag, { passive: false });
+window.addEventListener('touchend', endDrag);
+
+resetCropBtn.addEventListener('click', () => {
+  cropRect = null;
+  croppedBlob = null;
+  drawCropPreview();
+});
+
+applyCropBtn.addEventListener('click', () => {
+  if (!sourceImage || !cropRect || Math.abs(cropRect.w) < 10 || Math.abs(cropRect.h) < 10) return;
+  const x = cropRect.w >= 0 ? cropRect.x : cropRect.x + cropRect.w;
+  const y = cropRect.h >= 0 ? cropRect.y : cropRect.y + cropRect.h;
+  const w = Math.abs(cropRect.w);
+  const h = Math.abs(cropRect.h);
+
+  const out = document.createElement('canvas');
+  out.width = Math.round(w);
+  out.height = Math.round(h);
+  out.getContext('2d').drawImage(sourceImage, x, y, w, h, 0, 0, w, h);
+
+  out.toBlob((blob) => {
+    croppedBlob = blob;
+    selectedFile = new File([blob], "cropped_receipt.jpg", { type: "image/jpeg" });
+    // 既存の送信処理で `croppedBlob || fileInput.files[0]` を送るようにする
+    applyCropBtn.textContent = '切り抜き済み（読み取りへ）';
+  }, 'image/jpeg', 0.92);
+});
+
